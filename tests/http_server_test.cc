@@ -2006,3 +2006,43 @@ TEST(http_server_test, http_server_is_not_leaked)
 
     } // end encapsulate
 }
+
+struct DoubleTimeoutHandler : public Http::Handler
+{
+    HTTP_PROTOTYPE(DoubleTimeoutHandler)
+
+    void onRequest(const Http::Request&, Http::ResponseWriter writer) override
+    {
+        // Re-arming must not leave the first timer registered: it would
+        // fire after the writer is destroyed (heap/stack use-after-free).
+        writer.timeoutAfter(std::chrono::milliseconds(200));
+        writer.timeoutAfter(std::chrono::milliseconds(300));
+        writer.send(Http::Code::Ok, "ok");
+    }
+};
+
+TEST(http_server_test, response_writer_timeout_after_called_twice)
+{
+    const Pistache::Address address("localhost", Pistache::Port(0));
+
+    Http::Endpoint server(address);
+    auto server_opts = Http::Endpoint::options().flags(Tcp::Options::ReuseAddr);
+    server.init(server_opts);
+    server.setHandler(Http::make_handler<DoubleTimeoutHandler>());
+    server.serveThreaded();
+
+    const std::string server_address = "localhost:" + server.getPort().toString();
+
+    Http::Experimental::Client client;
+    client.init();
+    auto response = client.get(server_address).send();
+    Async::Barrier<Http::Response> barrier(response);
+    barrier.wait_for(std::chrono::seconds(2));
+
+    // Outlive both timers; ASan reports the use-after-free if the first
+    // timer is still armed after the writer is gone.
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+
+    client.shutdown();
+    server.shutdown();
+}
