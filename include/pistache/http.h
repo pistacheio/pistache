@@ -302,6 +302,12 @@ namespace Pistache
             template <typename Duration>
             void arm(Duration duration)
             {
+                // A second arm() would otherwise leave the first timer
+                // registered; its continuation captures `this` and would
+                // fire after the writer is gone.
+                if (armed)
+                    disarm();
+
                 Async::Promise<uint64_t> p([duration, this](Async::Deferred<uint64_t> deferred) {
 #ifdef _USE_LIBEVENT
                     std::shared_ptr<EventMethEpollEquiv>
