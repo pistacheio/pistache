@@ -402,13 +402,12 @@ namespace Pistache::Http::Header
         // RFC 9112 section 6.3: Content-Length must be a single run of
         // decimal digits. Anything else makes the message framing ambiguous
         // and has to be rejected rather than guessed at.
-        const auto first = data.find_first_not_of(" \t");
-        const auto last  = data.find_last_not_of(" \t");
-        if (first == std::string::npos)
-            throw HttpError(Http::Code::Bad_Request, "Invalid Content-Length");
-
-        const char* beg = data.data() + first;
-        const char* end = data.data() + last + 1;
+        const char* beg = data.data();
+        const char* end = beg + data.size();
+        while (beg != end && (*beg == ' ' || *beg == '\t'))
+            ++beg;
+        while (end != beg && (end[-1] == ' ' || end[-1] == '\t'))
+            --end;
 
         uint64_t val           = 0;
         const auto parseResult = std::from_chars(beg, end, val);
