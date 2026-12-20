@@ -338,7 +338,16 @@ namespace Pistache
             bool isArmed() const;
 
         private:
-            Timeout(const Timeout& other) = default;
+            // A copy does not own the original's timer: it starts unarmed, so
+            // only the original disarms (and destroys) the timer.
+            Timeout(const Timeout& other)
+                : handler(other.handler)
+                , version(other.version)
+                , transport(other.transport)
+                , armed(false)
+                , timerFd(PS_FD_EMPTY)
+                , peer(other.peer)
+            { }
 
             Timeout(Tcp::Transport* transport_, Http::Version version, Handler* handler_,
                     std::weak_ptr<Tcp::Peer> peer_);
