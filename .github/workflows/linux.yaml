@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ 'debian:stable', 'debian:testing', 'registry.access.redhat.com/ubi8/ubi-minimal', 'registry.access.redhat.com/ubi9/ubi-minimal' ]
+        os: [ 'debian:stable', 'debian:testing', 'alpine:latest', 'registry.access.redhat.com/ubi8/ubi-minimal', 'registry.access.redhat.com/ubi9/ubi-minimal' ]
         compiler: [ 'gcc', 'clang' ]
         sanitizer: [ 'address', 'undefined', 'none' ] # ThreadSanitizer reports errors
         tls: [ 'true', 'false' ]
@@ -95,6 +95,13 @@ jobs:
         mv ninja /usr/local/bin
         rm ninja-linux.zip
         pip3 install meson
+
+    # Alpine uses musl instead of glibc
+    - name: Install dependencies (Alpine)
+      if: contains(matrix.os, 'alpine')
+      run: |
+        if [ ${{ matrix.compiler }} = gcc ]; then compiler=g++; else compiler="g++ clang lld compiler-rt"; fi
+        apk add --no-cache $compiler linux-headers meson pkgconf cmake brotli-dev zstd-dev zlib-dev rapidjson-dev openssl-dev curl-dev gtest-dev git ca-certificates
 
     - uses: actions/checkout@v6
       with:
