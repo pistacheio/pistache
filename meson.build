@@ -201,6 +201,10 @@ if host_machine.system() == 'darwin' or host_machine.system() == 'windows' or ho
         endif
 endif
 
+if host_machine.system() == 'linux' and not compiler.has_function('backtrace', prefix: '#include <execinfo.h>')
+        add_project_arguments('-DPISTACHE_NO_BACKTRACE', language: 'cpp')
+endif
+
 if host_machine.system().endswith('bsd')
         # libexecinfo is included for the 'backtrace' function
         libexecinfo_dep = compiler.find_library('execinfo')

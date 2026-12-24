@@ -28,7 +28,7 @@
 #include <windows.h> // required for dbghelp.h
 #include <dbghelp.h>
 // See pist_timelog.h for usage
-#else
+#elif !defined(PISTACHE_NO_BACKTRACE)
 #include <cxxabi.h> // for abi::__cxa_demangle
 #include <execinfo.h>
 #include <dlfcn.h> // Dl_info
@@ -131,6 +131,8 @@ static void logStackTrace(int pri)
     }
 }
 
+#elif defined(PISTACHE_NO_BACKTRACE)
+static void logStackTrace(int) {}
 #else
 static void logStackTrace(int pri)
 {
