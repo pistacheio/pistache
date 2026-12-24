@@ -15,8 +15,7 @@
 
 /* ------------------------------------------------------------------------- */
 
-#if !defined(__linux__) && ((!defined(__GNUC__)) || (defined(__MINGW32__)) \
-      || (defined(__clang__)) || (defined(BSD)) || (defined(__APPLE__)))
+#if defined(PST_USE_STRERROR_R_WRAPPER)
 
 /* ------------------------------------------------------------------------- */
 // Note: We provide the GNU-specific/POSIX style (which returns char *), not
