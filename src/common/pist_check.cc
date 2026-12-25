@@ -45,9 +45,10 @@
 
 #ifdef _IS_WINDOWS
 
+#include <atomic>
 #include <mutex>
 
-static bool sym_system_inited = false;
+static std::atomic<bool> sym_system_inited{false};
 static std::mutex sym_system_inited_mutex;
 
 static void logStackTrace(int pri)
@@ -57,11 +58,11 @@ static void logStackTrace(int pri)
 
     HANDLE process = GetCurrentProcess(); // never fails, apparently
 
-    if (!sym_system_inited)
+    if (!sym_system_inited.load(std::memory_order_acquire))
     {
         std::lock_guard<std::mutex> lock(sym_system_inited_mutex);
 
-        if (!sym_system_inited)
+        if (!sym_system_inited.load(std::memory_order_relaxed))
         {
             BOOL syn_init_res = SymInitialize(process,
                                   nullptr, // symbol search path. Use CWD,
@@ -82,7 +83,7 @@ static void logStackTrace(int pri)
                 return;
             }
 
-        sym_system_inited = true;
+            sym_system_inited.store(true, std::memory_order_release);
         }
     }
 
