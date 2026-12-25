@@ -266,8 +266,7 @@ extern "C" char * pist_strerror_r(int errnum, char *buf, size_t buflen)
 
 /* ------------------------------------------------------------------------- */
 
-#elif !defined(__linux__) && ((!defined(__GNUC__)) || (defined(__MINGW32__)) \
-      || (defined(__clang__)) || (defined(BSD)) || (defined(__APPLE__)))
+#elif defined(PST_USE_STRERROR_R_WRAPPER)
 
 #include <pistache/ps_strl.h>
 
