@@ -825,7 +825,28 @@ namespace Pistache::Http
         , buf_(std::move(other.buf_))
         , transport_(other.transport_)
         , timeout_(std::move(other.timeout_))
+        , pendingToken_(std::move(other.pendingToken_))
     { }
+
+    void ResponseWriter::attachPendingRequest(const std::shared_ptr<Tcp::Peer>& peer)
+    {
+        struct PendingRequest
+        {
+            explicit PendingRequest(const std::shared_ptr<Tcp::Peer>& p)
+                : peer(p)
+            { }
+
+            ~PendingRequest()
+            {
+                if (auto locked = peer.lock())
+                    locked->endRequest();
+            }
+
+            std::weak_ptr<Tcp::Peer> peer;
+        };
+
+        pendingToken_ = std::make_shared<PendingRequest>(peer);
+    }
 
     ResponseWriter::ResponseWriter(Http::Version version, Tcp::Transport* transport,
                                    Handler* handler, std::weak_ptr<Tcp::Peer> peer)
@@ -842,6 +863,7 @@ namespace Pistache::Http
         , buf_(DefaultStreamSize, other.buf_.maxSize())
         , transport_(other.transport_)
         , timeout_(other.timeout_)
+        , pendingToken_(other.pendingToken_)
     { }
 
     void ResponseWriter::setMime(const Mime::MediaType& mime)
@@ -1342,6 +1364,14 @@ namespace Pistache::Http
 
                 PS_LOG_DEBUG("Calling peer->setIdle");
                 peer->setIdle(false); // change peer state to not idle
+
+                // The request is about to be handed to the application. Until the
+                // response is on the wire (or the last copy of the writer is gone)
+                // the transport must not close this peer, otherwise a handler
+                // slower than the header/body timeout has its response thrown away
+                // and the client is told 408 instead.
+                peer->beginRequest();
+                response.attachPendingRequest(peer);
 
                 PS_LOG_DEBUG("Calling onRequest");
                 onRequest(request, std::move(response));
