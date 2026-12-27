@@ -50,7 +50,8 @@ namespace Pistache::Http
         Fd timerFd;
 
         void checkIdlePeers();
-        bool checkTimeout(bool idle, Private::StepId id, std::chrono::milliseconds elapsed);
+        bool checkTimeout(bool idle, Private::StepId id, std::chrono::milliseconds elapsed,
+                          bool responsePending);
         void closePeer(std::shared_ptr<Tcp::Peer>& peer);
     };
 
@@ -190,7 +191,8 @@ namespace Pistache::Http
                 auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - time);
 
                 auto* step = parser->step();
-                if (checkTimeout(peer->isIdle(), step->id(), elapsed))
+                if (checkTimeout(peer->isIdle(), step->id(), elapsed,
+                                 peer->isRequestPending()))
                 {
                     idlePeers.push_back(peer);
                 }
@@ -202,8 +204,18 @@ namespace Pistache::Http
             closePeer(idlePeer);
         }
     }
-    bool TransportImpl::checkTimeout(bool idle, Private::StepId id, std::chrono::milliseconds elapsed)
+    bool TransportImpl::checkTimeout(bool idle, Private::StepId id, std::chrono::milliseconds elapsed,
+                                     bool responsePending)
     {
+        if (responsePending)
+        {
+            // A request is being served. The clock the sweep reads is the time of
+            // the last request completion, not of the last byte written, so a slow
+            // handler looks exactly like a slow client. Closing the peer here would
+            // discard the response the handler is still producing.
+            return false;
+        }
+
         if (idle)
         {
             return elapsed > keepaliveTimeout_;
