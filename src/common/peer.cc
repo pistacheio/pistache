@@ -50,7 +50,7 @@ namespace Pistache::Tcp
     Peer::~Peer()
     {
         PS_LOG_DEBUG_ARGS("peer %p, fd %" PIST_QUOTE(PS_FD_PRNTFCD) ", Address ptr %p, ssl %p",
-                          this, fd_, &addr, ssl_);
+                          this, fd_.load(), &addr, ssl_);
 
         closeFd(); // does nothing if already closed
 
@@ -72,8 +72,18 @@ namespace Pistache::Tcp
 
     const Address& Peer::address() const { return addr; }
 
-    void Peer::setIdle(bool bIdle) { isIdle_ = bIdle; }
-    bool Peer::isIdle() const { return isIdle_; }
+    void Peer::setIdle(bool bIdle) { isIdle_.store(bIdle); }
+    bool Peer::isIdle() const { return isIdle_.load(); }
+
+    void Peer::beginRequest() { pendingRequests_.fetch_add(1); }
+    void Peer::endRequest()
+    {
+        int pending = pendingRequests_.load();
+        while (pending > 0 && !pendingRequests_.compare_exchange_weak(pending, pending - 1))
+        {
+        }
+    }
+    bool Peer::isRequestPending() const { return pendingRequests_.load() > 0; }
 
     const std::string& Peer::hostname()
     {
@@ -118,7 +128,7 @@ namespace Pistache::Tcp
 
     Fd Peer::fd() const
     {
-        Fd res_fd(fd_);
+        Fd res_fd(fd_.load());
 
         if (res_fd == PS_FD_EMPTY)
         {
@@ -131,7 +141,7 @@ namespace Pistache::Tcp
 
     em_socket_t Peer::actualFd() const // can return -1
     {
-        Fd this_fd(fd_);
+        Fd this_fd(fd_.load());
 
         if (this_fd == PS_FD_EMPTY)
         {
@@ -146,13 +156,13 @@ namespace Pistache::Tcp
     {
 
         PS_LOG_DEBUG_ARGS("peer %p, fd %" PIST_QUOTE(PS_FD_PRNTFCD),
-                          this, fd_);
+                          this, fd_.load());
 
-        auto this_fd = fd_;
+        auto this_fd = fd_.load();
 
         if (this_fd != PS_FD_EMPTY)
         {
-            fd_ = PS_FD_EMPTY;
+            fd_.store(PS_FD_EMPTY);
 
             if (transport_)
             {
@@ -200,7 +210,7 @@ namespace Pistache::Tcp
 
     Async::Promise<PST_SSIZE_T> Peer::send(const RawBuffer& buffer, int flags)
     {
-        return transport()->asyncWrite(fd_, buffer, flags);
+        return transport()->asyncWrite(fd_.load(), buffer, flags);
     }
 
     std::ostream& operator<<(std::ostream& os, Peer& peer)
