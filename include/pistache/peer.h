@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -51,6 +52,13 @@ namespace Pistache::Tcp
         void setIdle(bool bIdle);
         bool isIdle() const;
 
+        // A request has been handed to the application and the response has not
+        // been put on the wire yet. The transport must not tear such a peer down:
+        // closing it discards the response the handler is still producing.
+        void beginRequest();
+        void endRequest();
+        bool isRequestPending() const;
+
         const Address& address() const;
         const std::string& hostname();
         Fd fd() const; // can return PS_FD_EMPTY
@@ -84,7 +92,7 @@ namespace Pistache::Tcp
 
         Transport* transport_ = nullptr;
 
-        Fd fd_ = PS_FD_EMPTY;
+        std::atomic<Fd> fd_ { PS_FD_EMPTY };
 
         Address addr;
 
@@ -93,7 +101,8 @@ namespace Pistache::Tcp
 
         void* ssl_ = nullptr;
         const size_t id_;
-        bool isIdle_ = false;
+        std::atomic<bool> isIdle_ { false };
+        std::atomic<int> pendingRequests_ { 0 };
     };
 
     std::ostream& operator<<(std::ostream& os, Peer& peer);
