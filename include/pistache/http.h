@@ -556,6 +556,8 @@ namespace Pistache
         private:
             ResponseWriter(const ResponseWriter& other);
 
+            void attachPendingRequest(const std::shared_ptr<Tcp::Peer>& peer);
+
             Async::Promise<PST_SSIZE_T> sendImpl(Code code, const char* data,
                                                  const size_t size,
                                                  const Mime::MediaType& mime);
@@ -568,6 +570,10 @@ namespace Pistache
             Tcp::Transport* transport_ = nullptr;
             Timeout timeout_;
             PST_SSIZE_T sent_bytes_ = 0;
+
+            // Shared between every copy of this writer (the router clones it), so
+            // the peer learns exactly once that the response is no longer coming.
+            std::shared_ptr<void> pendingToken_;
 
             Http::Header::Encoding contentEncoding_ = Http::Header::Encoding::Identity;
 
