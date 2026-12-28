@@ -59,6 +59,25 @@ add_library(pistache_static STATIC $<TARGET_OBJECTS:pistache>)
 target_link_libraries(pistache_static PRIVATE Threads::Threads ${CMAKE_REQUIRED_LIBRARIES})
 target_include_directories(pistache_static INTERFACE ${PISTACHE_INCLUDE})
 
+# Pistache needs the GNU strerror_r, which returns char *. The XSI one
+# returns int, and some systems have none: use our wrapper there.
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles("
+#include <string.h>
+#include <type_traits>
+int main() {
+    char buf[64];
+    static_assert(std::is_same<decltype(strerror_r(0, buf, sizeof(buf))), char *>::value);
+    return 0;
+}" PISTACHE_HAVE_GNU_STRERROR_R)
+if (NOT PISTACHE_HAVE_GNU_STRERROR_R)
+    target_compile_definitions(pistache PUBLIC PISTACHE_USE_STRERROR_R_WRAPPER)
+    target_compile_definitions(pistache_static PUBLIC PISTACHE_USE_STRERROR_R_WRAPPER)
+    if (BUILD_SHARED_LIBS)
+        target_compile_definitions(pistache_shared PUBLIC PISTACHE_USE_STRERROR_R_WRAPPER)
+    endif ()
+endif ()
+
 if (PISTACHE_USE_SSL)
     target_compile_definitions(pistache PUBLIC PISTACHE_USE_SSL)
     target_compile_definitions(pistache_static PUBLIC PISTACHE_USE_SSL)

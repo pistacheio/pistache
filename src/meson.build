@@ -52,6 +52,21 @@ endif
 
 public_args = []
 
+# Pistache needs the GNU strerror_r, which returns char *. The XSI one
+# returns int, and some systems have none: use our wrapper there.
+gnu_strerror_r_check_code = '''
+#include <string.h>
+#include <type_traits>
+int main() {
+	char buf[64];
+	static_assert(std::is_same<decltype(strerror_r(0, buf, sizeof(buf))), char *>::value, "");
+	return 0;
+}
+'''
+if not compiler.compiles(gnu_strerror_r_check_code, name: 'strerror_r returns char *')
+	public_args += '-DPISTACHE_USE_STRERROR_R_WRAPPER'
+endif
+
 if get_option('PISTACHE_USE_SSL')
 	public_args += '-DPISTACHE_USE_SSL'
 endif
