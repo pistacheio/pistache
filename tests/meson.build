@@ -151,6 +151,30 @@ if host_machine.system() == 'windows' and compiler.get_id() == 'gcc'
     test_link_args += '-static-libstdc++'
 endif
 
+is_netbsd = host_machine.system() == 'netbsd'
+paxctl = find_program('paxctl', required: false) # For turning off ASLR
+sh = find_program('sh', required: false)
+use_paxctl = is_netbsd and paxctl.found() and sh.found()
+
+if is_netbsd and not use_paxctl
+	missing = []
+	if not paxctl.found()
+ 	missing += ['paxctl']
+	endif
+	if not sh.found()
+		missing += ['sh']
+	endif
+	warning('@0@ not found; ASLR not disabled, sanitizer tests may fail'.format(' and '.join(missing)))
+endif
+
+test_env = environment()
+if is_netbsd
+	# LeakSanitizer causes an error because the runner restricts
+	# ptrace or runs inside a VM/jail configuration where LSan
+	# cannot attach to pause threads and scan memory
+	test_env.set('ASAN_OPTIONS', 'detect_leaks=0')
+endif
+
 foreach test_name : pistache_test_files
 	suite = {}
 	if test_name in network_tests
@@ -159,25 +183,47 @@ foreach test_name : pistache_test_files
 		suite = {'suite': 'flaky'}
 	endif
 
+	test_exe = executable(
+		'run_'+test_name,
+		test_name+'.cc',
+		link_args: test_link_args,
+		dependencies: [
+			pistache_dep,
+			tests_helpers_dep,
+			deps_libpistache,
+			gtest_main_dep,
+			gmock_dep,
+			curl_dep,
+			cpp_httplib_dep,
+			brotli_dep,
+			zstd_dep
+		]
+	)
+
+	test_depends = unversioned_dll_cts
+	if use_paxctl
+		pax_stamp = custom_target(
+			'run_'+test_name+'_pax',
+			output: 'run_'+test_name+'.pax',
+			command: [
+				sh, '-c',
+				'"$1" +a "$2" && touch "$3"',
+				'--',
+				paxctl.full_path(),
+				test_exe.full_path(),
+				'@OUTPUT@',
+			],
+			depends: [test_exe],
+			build_by_default: true,
+		)
+		test_depends += [pax_stamp]
+	endif
+
 	test(
 		test_name,
-		executable(
-			'run_'+test_name,
-			test_name+'.cc',
-                        link_args: test_link_args,
-			dependencies: [
-				pistache_dep,
-				tests_helpers_dep,
-				deps_libpistache,
-				gtest_main_dep,
-				gmock_dep,
-				curl_dep,
-				cpp_httplib_dep,
-				brotli_dep,
-				zstd_dep
-			]
-		),
-                depends: unversioned_dll_cts,
+		test_exe,
+		depends: test_depends,
+                env: test_env,
 		timeout: 600,
 		workdir: meson.current_build_dir(),
 		is_parallel: false,
