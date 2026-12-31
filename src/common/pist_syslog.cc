@@ -574,7 +574,13 @@ static bool gSetPsLogCategoryCalledWithNull = false;
 
 static bool my_is_punct(std::string::value_type & ch)
 { // There's probably a way to do with with std::function
-    return(static_cast<bool>(std::ispunct(static_cast<int>(ch))));
+
+    // Must map the value_type to "unsigned char" (note *unsigned*), so that,
+    // when sign extending the byte to an int with static_cast<int>, for bytes
+    // between 0x80 and 0xFF, it does not produce a negative number. Otherwise
+    // NetBSD's libc may throw a ctype(3) error from ispunct.
+    return(static_cast<bool>(std::ispunct(
+                                 static_cast<int>(static_cast<unsigned char>(ch)))));
 }
 
 
