@@ -507,7 +507,7 @@ namespace Pistache::Rest
                 // Check if the requested file is contained in the uiDirectory
                 // to prevent path traversal vulnerabilities.
                 // In C++20, use std::string::starts_with()
-                if (path.rfind(uiDirectory_, 0) == 0)
+                if (path == uiDirectory_ || path.rfind(uiDirectory_ + filesystem::path::preferred_separator, 0) == 0)
                 {
                     Http::serveFile(response, path);
                     return Route::Result::Ok;
