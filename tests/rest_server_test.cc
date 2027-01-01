@@ -199,13 +199,14 @@ TEST(rest_server_test, keepalive_server_timeout)
     auto res = client.Get("/read/hostname");
     EXPECT_EQ(res->status, 200);
     peer           = stats.getAllPeer();
+    ASSERT_EQ(peer.size(), 1ul);
     auto peerPort1 = (*peer.begin())->address().port();
-    EXPECT_EQ(peer.size(), 1ul);
 
     // second request
     res = client.Get("/read/hostname");
     EXPECT_EQ(res->status, 200);
     peer           = stats.getAllPeer();
+    ASSERT_EQ(peer.size(), 1ul);
     auto peerPort2 = (*peer.begin())->address().port();
     // first and second use the same connection
     EXPECT_EQ(peerPort1, peerPort2);

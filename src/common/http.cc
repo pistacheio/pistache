@@ -1327,12 +1327,26 @@ namespace Pistache::Http
 
                 auto connection = request.headers().tryGet<Header::Connection>();
 
+                // Client provided a Connection header...
                 if (connection)
                 {
                     PS_LOG_DEBUG("Response connection control");
 
+                    // Use whatever the client requested...
                     response.headers().add<Header::Connection>(connection->control());
                 }
+
+                // No Connection header from client, but using HTTP 1.1. RFC
+                //  9112 at § 9.3 says if client doesn't specify a Connection
+                //  header, default to keep-alive...
+                //  <https://httpwg.org/specs/rfc9112.html#persistent.connections>
+                else if (request.version() == Version::Http11)
+                {
+                    PS_LOG_DEBUG("Response connection keep-alive (HTTP/1.1 default)");
+
+                    response.headers().add<Header::Connection>(ConnectionControl::KeepAlive);
+                }
+
                 else
                 {
                     PS_LOG_DEBUG("Response connection close");
