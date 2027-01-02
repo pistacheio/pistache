@@ -32,7 +32,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ 'macos-15', 'macos-latest', 'macos-15-intel', 'macos-26-intel' ]
+        # As of Dec/2026, github has limited Intel macOS runs to just
+        # 5 per project. If we include macos-15-intel and
+        # macos-26-intel, this workflow can take eleven hours to
+        # complete. To save time, we're dropping macos-15-intel
+        os: [ 'macos-15', 'macos-latest', 'macos-26-intel' ]
         compiler: [ 'gcc', 'clang' ]
         sanitizer: [ 'address', 'undefined', 'none' ]
         tls: [ 'true', 'false' ]
@@ -43,6 +47,17 @@ jobs:
             sanitizer: address
           - compiler: gcc
             sanitizer: undefined
+          # We exclude two sanitizers cases to reduce intel-mac
+          # workflow runtime, as per comment above (note: only need to
+          # do this for clang, since for gcc we've already reduced the
+          # workflow to the 'none' sanitizer case in the exclusions
+          # immediately above).
+          - os: macos-26-intel
+            compiler: clang
+            sanitizer: undefined
+          - os: macos-26-intel
+            compiler: clang
+            sanitizer: none
 
     runs-on: ${{ matrix.os }}
 
@@ -65,24 +80,60 @@ jobs:
         # result of being blocked by the software that is already
         # installed.
 
-        if ! type "meson" > /dev/null; then brew install meson --overwrite; fi
+        arch=$(uname -m) # "x86_64" or "arm64"
+        if [[ "$arch" == "x86_64" ]]; then
+          # Intel Mac
+          if ! command -v meson >/dev/null 2>&1; then
+            python3 -m pip install --break-system-packages meson || python3 -m pip install meson
+          fi
 
-        brew install lcov
-        if [ ${{ matrix.compiler }} != gcc ]; then
+          brew_install_if_missing() {
+            if ! brew list --formula "$1" >/dev/null 2>&1; then
+              echo "Installing $1"
+              brew install "$1"
+            fi
+          }
+
+          # Skip lcov on Intel macs - as of Dec/2026, installing lcov
+          # pulls in a whole bunch of large dependencies, including
+          # python@3.15, that take a long time to build and then won't
+          # link. This is because homebrew no longer supports bottles
+          # on intel macOS, meaning lcov gets compiled from source.
+          # if ! command -v lcov >/dev/null 2>&1; then
+          #   brew_install_if_missing lcov
+          # fi
+
+          if [ "${{ matrix.compiler }}" != "gcc" ]; then
+            brew_install_if_missing googletest
+          fi
+
+          brew_install_if_missing rapidjson
+          brew_install_if_missing libevent
+          brew_install_if_missing howard-hinnant-date
+          brew_install_if_missing brotli
+          brew_install_if_missing zstd
+          brew install curl # Make consistent with openssl@3; else test SEGVs
+        else
+        # Non-Intel mac
+          if ! type "meson" > /dev/null; then brew install meson --overwrite; fi
+
+          brew install lcov
+          if [ ${{ matrix.compiler }} != gcc ]; then
             brew install googletest
+          fi
+          # brew install openssl # Already installed in base image
+          brew install rapidjson
+          # libevent is already installed in most base github images,
+          # but, as of May 2026, *not* in the macos-26-intel image
+          if ! brew list --formula | grep -q "^libevent$"; then
+              echo "Installing libevent"
+              brew install libevent
+          fi
+          brew install howard-hinnant-date
+          if ! brew list brotli &>/dev/null; then brew install brotli; fi
+          if ! brew list zstd &>/dev/null; then brew install zstd; fi
+          brew install curl
         fi
-        # brew install openssl # Already installed in base image
-        brew install rapidjson
-        # libevent is already installed in most base github images,
-        # but, as of May 2026, *not* in the macos-26-intel image
-        if ! brew list --formula | grep -q "^libevent$"; then
-            echo "Installing libevent"
-            brew install libevent
-        fi
-        brew install howard-hinnant-date
-        if ! brew list brotli &>/dev/null; then brew install brotli; fi
-        if ! brew list zstd &>/dev/null; then brew install zstd; fi
-        brew install curl
 
     - uses: actions/checkout@v4
       with:
