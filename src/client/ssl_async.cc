@@ -76,6 +76,7 @@
 #include PST_SELECT_HDR
 #include PST_NETINET_IN_HDR
 #include PST_MISC_IO_HDR // for close
+#include PST_STRERROR_R_HDR
 
 #include <pistache/pist_sockfns.h>
 

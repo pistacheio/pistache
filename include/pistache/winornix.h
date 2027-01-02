@@ -185,15 +185,14 @@ using PST_SOCK_OPT_VAL_TYPICAL_T = int; // most (not all) optval are this type
 #include PST_MAXPATH_HDR
 
 // Use #include PST_STRERROR_R_HDR
-// mingw gcc doesn't define strerror_r (Oct/2024)
-// gcc on macOS does define strerror_r, but the XSI version not the POSIX one
-#if defined(__linux__) || (defined(__GNUC__) && (!defined(__MINGW32__)) && \
-      (!defined(__clang__)) && (!defined(BSD)) && (!defined(__APPLE__)))
-#define PST_STRERROR_R_HDR "string.h"
-#define PST_STRERROR_R strerror_r // returns char *
-#else
+// The build system defines PISTACHE_USE_STRERROR_R_WRAPPER when there is no
+// strerror_r returning char * (e.g. musl, macOS, *BSD, Windows)
+#ifdef PISTACHE_USE_STRERROR_R_WRAPPER
 #define PST_STRERROR_R_HDR "pistache/pist_strerror_r.h"
 #define PST_STRERROR_R pist_strerror_r // returns char *
+#else
+#define PST_STRERROR_R_HDR "string.h"
+#define PST_STRERROR_R strerror_r // returns char *
 #endif
 
 // Convenience macros to declare se_err for PST_STRERROR_R/PST_STRERROR_R_ERRNO
